@@ -6,7 +6,12 @@
 import { CONFIG } from './config';
 import { Camera } from './camera';
 import { SolarRenderer } from './solar-renderer';
-import { SOLAR_SYSTEM_BODIES, bodyPositionAt, radiusPxFromKm, type SolarBody } from './solar-system';
+import {
+  SOLAR_SYSTEM_BODIES,
+  bodyPositionAt,
+  radiusPxFromKm,
+  type SolarBody,
+} from './solar-system';
 
 
 const canvas = document.getElementById('system') as HTMLCanvasElement;
@@ -37,9 +42,14 @@ let speed: number = CONFIG.defaultSpeed;
 let last = performance.now();
 let accumulator = 0;
 
-// Smooth auto-zoom target (null when not auto-zooming to a body).
-let autoZoomTarget: { zoom: number; centerX: number; centerY: number } | null = null;
-const zoomSmoothing = 0.18;
+// Camera tracking state.
+// trackingMode: 'none' | 'forced' | 'auto'
+//   - 'forced': user double-clicked a body, camera always follows it.
+//   - 'auto':   camera follows a body because zoom reached the 50% threshold.
+//   - 'none':   no automatic following.
+let trackingMode: 'none' | 'forced' | 'auto' = 'none';
+let trackedBody: SolarBody | null = null;
+const trackingSmoothing = 0.15;
 
 /** Convert slider value [-1, 1] to time multiplier. */
 function sliderToMultiplier(v: number): number {
@@ -148,35 +158,19 @@ canvas.addEventListener('pointermove', (e) => {
 canvas.addEventListener('pointerup', () => (dragging = false));
 canvas.addEventListener('pointerleave', () => (dragging = false));
 
-// Zoom: normal or auto-zoom to the body under the cursor.
+// Zoom: free zoom (no auto-fit). The 80% target is only used as a threshold
+// for automatic camera following.
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
   const factor = e.deltaY < 0 ? CONFIG.zoomWheelFactor : 1 / CONFIG.zoomWheelFactor;
   const before = camera.screenToWorld(e.offsetX, e.offsetY);
-
-  // Detect if the cursor is over a body.
-  const targetBody = findBodyUnderCursor(e.offsetX, e.offsetY, simYears);
-
-  if (e.deltaY < 0 && targetBody) {
-    // Zooming in on a body: set smooth auto-zoom target (fit to 80% of screen).
-    const rPx = radiusPxFromKm(targetBody.radiusKm);
-    const screenMin = Math.min(window.innerWidth, window.innerHeight);
-    const targetZoom = (0.8 * screenMin) / (2 * rPx);
-    const bodyPos = bodyPositionAt(targetBody, simYears);
-    autoZoomTarget = {
-      zoom: Math.min(Math.max(targetZoom, camera.minZoom), camera.maxZoom),
-      centerX: bodyPos.xAu,
-      centerY: bodyPos.yAu,
-    };
-  } else {
-    camera.state.zoom = Math.min(
-      Math.max(camera.state.zoom * factor, camera.minZoom),
-      camera.maxZoom
-    );
-    const after = camera.screenToWorld(e.offsetX, e.offsetY);
-    camera.state.centerX += before.x - after.x;
-    camera.state.centerY += before.y - after.y;
-  }
+  camera.state.zoom = Math.min(
+    Math.max(camera.state.zoom * factor, camera.minZoom),
+    camera.maxZoom
+  );
+  const after = camera.screenToWorld(e.offsetX, e.offsetY);
+  camera.state.centerX += before.x - after.x;
+  camera.state.centerY += before.y - after.y;
 }, { passive: false });
 
 /** Find the body under the cursor, if any. */
@@ -206,6 +200,35 @@ function findBodyUnderCursor(
   return best ? best.body : null;
 }
 
+/** Zoom at which the body would occupy 80% of the screen. */
+function bodyFitZoom(body: SolarBody): number {
+  const rPx = radiusPxFromKm(body.radiusKm);
+  const screenMin = Math.min(window.innerWidth, window.innerHeight);
+  return (0.8 * screenMin) / (2 * rPx);
+}
+
+/** Start forced tracking of a body (double-click). */
+function startTracking(body: SolarBody): void {
+  trackedBody = body;
+  trackingMode = 'forced';
+}
+
+/** Stop all tracking. */
+function stopTracking(): void {
+  trackedBody = null;
+  trackingMode = 'none';
+}
+
+// Double-click: toggle forced tracking on a body, or stop tracking on empty space.
+canvas.addEventListener('dblclick', (e) => {
+  const targetBody = findBodyUnderCursor(e.offsetX, e.offsetY, simYears);
+  if (targetBody) {
+    startTracking(targetBody);
+  } else {
+    stopTracking();
+  }
+});
+
 // Render loop.
 let frames = 0;
 let lastFpsT = performance.now();
@@ -232,22 +255,43 @@ function frame() {
     }
   }
 
-  // Smoothly interpolate zoom and camera center toward auto-zoom target.
-  if (autoZoomTarget) {
-    camera.state.zoom +=
-      (autoZoomTarget.zoom - camera.state.zoom) * zoomSmoothing;
-    camera.state.centerX +=
-      (autoZoomTarget.centerX - camera.state.centerX) * zoomSmoothing;
-    camera.state.centerY +=
-      (autoZoomTarget.centerY - camera.state.centerY) * zoomSmoothing;
+  // --- Camera tracking logic ---
+  const cursorBody = findBodyUnderCursor(
+    window.innerWidth / 2,
+    window.innerHeight / 2,
+    simYears
+  );
 
-    // Clear target when we've essentially arrived.
-    if (
-      Math.abs(autoZoomTarget.zoom - camera.state.zoom) < 0.001 &&
-      Math.abs(autoZoomTarget.centerX - camera.state.centerX) < 0.001 &&
-      Math.abs(autoZoomTarget.centerY - camera.state.centerY) < 0.001
-    ) {
-      autoZoomTarget = null;
+  if (trackingMode === 'forced' && trackedBody) {
+    // Always follow the forced-tracked body.
+    const pos = bodyPositionAt(trackedBody, simYears);
+    camera.state.centerX += (pos.xAu - camera.state.centerX) * trackingSmoothing;
+    camera.state.centerY += (pos.yAu - camera.state.centerY) * trackingSmoothing;
+  } else if (cursorBody) {
+    // Auto-tracking: if zoom has reached 50% of the fit-zoom, follow the body.
+    const fitZoom = bodyFitZoom(cursorBody);
+    const thresholdZoom = fitZoom * 0.5;
+
+    if (camera.state.zoom >= thresholdZoom) {
+      if (trackingMode !== 'auto' || trackedBody !== cursorBody) {
+        trackedBody = cursorBody;
+        trackingMode = 'auto';
+      }
+      const pos = bodyPositionAt(cursorBody, simYears);
+      camera.state.centerX += (pos.xAu - camera.state.centerX) * trackingSmoothing;
+      camera.state.centerY += (pos.yAu - camera.state.centerY) * trackingSmoothing;
+    } else {
+      // Zoom out below threshold: stop auto-tracking.
+      if (trackingMode === 'auto') {
+        trackedBody = null;
+        trackingMode = 'none';
+      }
+    }
+  } else {
+    // No body under cursor: stop auto-tracking.
+    if (trackingMode === 'auto') {
+      trackedBody = null;
+      trackingMode = 'none';
     }
   }
 
