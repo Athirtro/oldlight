@@ -39,14 +39,29 @@ export interface SolarBody {
   eccentricity: number;
   /** Orbital period in Earth years. */
   periodYears: number;
-  /** Display radius in pixels at 1:1 zoom (artistic, not to scale). */
-  radiusPx: number;
+  /** Real radius in kilometres. Used with SIZE_SCALE to compute display size. */
+  radiusKm: number;
   /** Fill colour. */
   colour: string;
   /** Initial mean anomaly in radians at t=0. */
   meanAnomalyRad: number;
   /** Parent body name (for moons, future use). */
   parent?: string;
+}
+
+/**
+ * Size scale: converts real radius (km) to display pixels.
+ * Chosen so Sol (~696,340 km) renders at ~5 px; all other bodies keep real
+ * proportions. With this scale, even small bodies stay visible (min 0.3 px).
+ */
+export const SIZE_SCALE = 5 / 696340;
+
+/** Minimum display radius in px so tiny bodies remain visible. */
+export const MIN_RADIUS_PX = 0.3;
+
+/** Compute display radius in px from real radius (km), keeping real proportions. */
+export function radiusPxFromKm(radiusKm: number): number {
+  return Math.max(radiusKm * SIZE_SCALE, MIN_RADIUS_PX);
 }
 
 /** Derive the solar-system angles sub-seed from the master seed.
@@ -128,16 +143,17 @@ export function bodyPositionAt(body: SolarBody, simYears: number): { xAu: number
 export const SOLAR_SYSTEM_BODIES: SolarBody[] = (() => {
   const rng = makeRng(getSolarAnglesSeed(CONFIG.seed));
   const bodies: SolarBody[] = [
-    // name, au, eccentricity, periodYears, radiusPx, colour
-    { name: 'Sol', au: 0.0, eccentricity: 0, periodYears: 0, radiusPx: 14, colour: '#ffd700', meanAnomalyRad: 0 },
-    { name: 'Mercurio', au: 0.387, eccentricity: 0.2056, periodYears: 0.2408, radiusPx: 4, colour: '#a5a5a5', meanAnomalyRad: 0 },
-    { name: 'Venus', au: 0.723, eccentricity: 0.0068, periodYears: 0.6152, radiusPx: 6, colour: '#e3bb76', meanAnomalyRad: 0 },
-    { name: 'Tierra', au: 1.0, eccentricity: 0.0167, periodYears: 1.0, radiusPx: 6, colour: '#2271b3', meanAnomalyRad: 0 },
-    { name: 'Marte', au: 1.524, eccentricity: 0.0934, periodYears: 1.881, radiusPx: 5, colour: '#e27b58', meanAnomalyRad: 0 },
-    { name: 'Júpiter', au: 5.203, eccentricity: 0.0489, periodYears: 11.862, radiusPx: 10, colour: '#d39c7e', meanAnomalyRad: 0 },
-    { name: 'Saturno', au: 9.537, eccentricity: 0.0565, periodYears: 29.447, radiusPx: 8, colour: '#c5ab6e', meanAnomalyRad: 0 },
-    { name: 'Urano', au: 19.191, eccentricity: 0.0457, periodYears: 84.017, radiusPx: 5, colour: '#bbe1e4', meanAnomalyRad: 0 },
-    { name: 'Neptuno', au: 30.069, eccentricity: 0.0113, periodYears: 164.8, radiusPx: 5, colour: '#6081ff', meanAnomalyRad: 0 },
+    // name, au, eccentricity, periodYears, radiusKm, colour
+    // Real radii (km): source NASA planetary facts.
+    { name: 'Sol', au: 0.0, eccentricity: 0, periodYears: 0, radiusKm: 696340, colour: '#ffd700', meanAnomalyRad: 0 },
+    { name: 'Mercurio', au: 0.387, eccentricity: 0.2056, periodYears: 0.2408, radiusKm: 2440, colour: '#a5a5a5', meanAnomalyRad: 0 },
+    { name: 'Venus', au: 0.723, eccentricity: 0.0068, periodYears: 0.6152, radiusKm: 6052, colour: '#e3bb76', meanAnomalyRad: 0 },
+    { name: 'Tierra', au: 1.0, eccentricity: 0.0167, periodYears: 1.0, radiusKm: 6371, colour: '#2271b3', meanAnomalyRad: 0 },
+    { name: 'Marte', au: 1.524, eccentricity: 0.0934, periodYears: 1.881, radiusKm: 3390, colour: '#e27b58', meanAnomalyRad: 0 },
+    { name: 'Júpiter', au: 5.203, eccentricity: 0.0489, periodYears: 11.862, radiusKm: 69911, colour: '#d39c7e', meanAnomalyRad: 0 },
+    { name: 'Saturno', au: 9.537, eccentricity: 0.0565, periodYears: 29.447, radiusKm: 58232, colour: '#c5ab6e', meanAnomalyRad: 0 },
+    { name: 'Urano', au: 19.191, eccentricity: 0.0457, periodYears: 84.017, radiusKm: 25362, colour: '#bbe1e4', meanAnomalyRad: 0 },
+    { name: 'Neptuno', au: 30.069, eccentricity: 0.0113, periodYears: 164.8, radiusKm: 24622, colour: '#6081ff', meanAnomalyRad: 0 },
   ];
   // Sol stays at the centre; every planet gets a random initial mean anomaly.
   for (let i = 1; i < bodies.length; i++) {

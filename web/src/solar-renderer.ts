@@ -9,6 +9,7 @@ import {
   lightDelayYears,
   LightRay,
   findBody,
+  radiusPxFromKm,
 } from './solar-system';
 
 export class SolarRenderer {
@@ -125,16 +126,17 @@ export class SolarRenderer {
         ctx.stroke();
       }
 
-      // Body glow.
+      // Body glow (real size, scaled).
       ctx.fillStyle = body.colour;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, Math.max(1.5, body.radiusPx), 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, Math.max(1.5, radiusPxFromKm(body.radiusKm)), 0, Math.PI * 2);
       ctx.fill();
 
       // Label.
+      const rPx = radiusPxFromKm(body.radiusKm);
       ctx.fillStyle = '#d7e1ea';
       ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-      ctx.fillText(body.name, p.x + body.radiusPx + 4, p.y + 4);
+      ctx.fillText(body.name, p.x + rPx + 4, p.y + 4);
 
       // Distance / light-delay annotation.
       if (body.au > 0) {
@@ -143,7 +145,7 @@ export class SolarRenderer {
         ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
         ctx.fillText(
           `${body.au.toFixed(3)} UA · ${(delay * 365.25 * 24 * 60).toFixed(0)} min luz`,
-          p.x + body.radiusPx + 4,
+          p.x + rPx + 4,
           p.y + 16,
         );
       }
