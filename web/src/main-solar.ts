@@ -8,6 +8,7 @@ import { Camera } from './camera';
 import { SolarRenderer } from './solar-renderer';
 
 const canvas = document.getElementById('system') as HTMLCanvasElement;
+const systemTitleEl = document.getElementById('system-title')!;
 const viewLabel = document.getElementById('view-label')!;
 const simTimeEl = document.getElementById('sim-time')!;
 const timeSpeedEl = document.getElementById('time-speed')!;
@@ -99,6 +100,7 @@ function formatTimeSpeed(speed: number): string {
 
 timeSlider.value = String(multiplierToSlider(CONFIG.defaultSpeed));
 updateTimeLabel(CONFIG.defaultSpeed);
+systemTitleEl.textContent = 'Sistema Solar';
 
 timeSlider.addEventListener('input', () => {
   const v = Number(timeSlider.value);

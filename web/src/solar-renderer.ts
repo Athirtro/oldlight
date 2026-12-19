@@ -93,10 +93,5 @@ export class SolarRenderer {
       }
     }
 
-    // HUD: star name at centre.
-    const center = this.camera.worldToScreen(0, 0);
-    ctx.fillStyle = '#ffd700';
-    ctx.font = '13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-    ctx.fillText('Sol (Centro del sistema)', center.x + 16, center.y - 16);
   }
 }

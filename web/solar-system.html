@@ -88,10 +88,23 @@
         background: rgba(0,0,0,0.25);
         padding: 6px 8px;
       }
+      #system-title {
+        position: absolute;
+        top: 12px;
+        left: 50%;
+        transform: translateX(-50%);
+        color: var(--muted);
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: 2px;
+        pointer-events: none;
+        z-index: 10;
+      }
     </style>
   </head>
   <body>
     <div id="app">
+      <div id="system-title">Sistema Solar</div>
       <canvas id="system"></canvas>
       <div id="hud">
         <div class="title">OLDLIGHT / SISTEMA ESTELAR (SOL)</div>
