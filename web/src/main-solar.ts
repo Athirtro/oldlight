@@ -37,6 +37,10 @@ let speed: number = CONFIG.defaultSpeed;
 let last = performance.now();
 let accumulator = 0;
 
+// Smooth auto-zoom target (null when not auto-zooming to a body).
+let autoZoomTarget: { zoom: number; centerX: number; centerY: number } | null = null;
+const zoomSmoothing = 0.18;
+
 /** Convert slider value [-1, 1] to time multiplier. */
 function sliderToMultiplier(v: number): number {
   const dead = CONFIG.simTimeScaleDeadZone;
@@ -154,19 +158,16 @@ canvas.addEventListener('wheel', (e) => {
   const targetBody = findBodyUnderCursor(e.offsetX, e.offsetY, simYears);
 
   if (e.deltaY < 0 && targetBody) {
-    // Zooming in on a body: fit it to 80% of the screen.
+    // Zooming in on a body: set smooth auto-zoom target (fit to 80% of screen).
     const rPx = radiusPxFromKm(targetBody.radiusKm);
     const screenMin = Math.min(window.innerWidth, window.innerHeight);
-    // rPx is already in px at zoom=1, so targetZoom = screenSize / bodySize.
     const targetZoom = (0.8 * screenMin) / (2 * rPx);
-    camera.state.zoom = Math.min(
-      Math.max(targetZoom, camera.minZoom),
-      camera.maxZoom
-    );
-    // Center the camera on the body.
     const bodyPos = bodyPositionAt(targetBody, simYears);
-    camera.state.centerX = bodyPos.xAu;
-    camera.state.centerY = bodyPos.yAu;
+    autoZoomTarget = {
+      zoom: Math.min(Math.max(targetZoom, camera.minZoom), camera.maxZoom),
+      centerX: bodyPos.xAu,
+      centerY: bodyPos.yAu,
+    };
   } else {
     camera.state.zoom = Math.min(
       Math.max(camera.state.zoom * factor, camera.minZoom),
@@ -228,6 +229,25 @@ function frame() {
     while (accumulator >= fixedStep) {
       simYears += fixedStep * CONFIG.yearsPerSecondAt1x * speed;
       accumulator -= fixedStep;
+    }
+  }
+
+  // Smoothly interpolate zoom and camera center toward auto-zoom target.
+  if (autoZoomTarget) {
+    camera.state.zoom +=
+      (autoZoomTarget.zoom - camera.state.zoom) * zoomSmoothing;
+    camera.state.centerX +=
+      (autoZoomTarget.centerX - camera.state.centerX) * zoomSmoothing;
+    camera.state.centerY +=
+      (autoZoomTarget.centerY - camera.state.centerY) * zoomSmoothing;
+
+    // Clear target when we've essentially arrived.
+    if (
+      Math.abs(autoZoomTarget.zoom - camera.state.zoom) < 0.001 &&
+      Math.abs(autoZoomTarget.centerX - camera.state.centerX) < 0.001 &&
+      Math.abs(autoZoomTarget.centerY - camera.state.centerY) < 0.001
+    ) {
+      autoZoomTarget = null;
     }
   }
 
