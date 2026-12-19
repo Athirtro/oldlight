@@ -6,6 +6,7 @@
 import { CONFIG } from './config';
 import { Camera } from './camera';
 import { SolarRenderer } from './solar-renderer';
+import { SOLAR_SYSTEM_BODIES, bodyPositionAt, radiusPxFromKm, type SolarBody } from './solar-system';
 
 
 const canvas = document.getElementById('system') as HTMLCanvasElement;
@@ -143,19 +144,68 @@ canvas.addEventListener('pointermove', (e) => {
 canvas.addEventListener('pointerup', () => (dragging = false));
 canvas.addEventListener('pointerleave', () => (dragging = false));
 
-// Zoom.
+// Zoom: normal or auto-zoom to the body under the cursor.
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
   const factor = e.deltaY < 0 ? CONFIG.zoomWheelFactor : 1 / CONFIG.zoomWheelFactor;
   const before = camera.screenToWorld(e.offsetX, e.offsetY);
-  camera.state.zoom = Math.min(
-    Math.max(camera.state.zoom * factor, camera.minZoom),
-    camera.maxZoom
-  );
-  const after = camera.screenToWorld(e.offsetX, e.offsetY);
-  camera.state.centerX += before.x - after.x;
-  camera.state.centerY += before.y - after.y;
+
+  // Detect if the cursor is over a body.
+  const targetBody = findBodyUnderCursor(e.offsetX, e.offsetY, simYears);
+
+  if (e.deltaY < 0 && targetBody) {
+    // Zooming in on a body: fit it to 80% of the screen.
+    const rPx = radiusPxFromKm(targetBody.radiusKm);
+    const screenMin = Math.min(window.innerWidth, window.innerHeight);
+    const targetZoom =
+      (0.8 * screenMin) / (2 * rPx * camera.baseScale);
+    camera.state.zoom = Math.min(
+      Math.max(targetZoom, camera.minZoom),
+      camera.maxZoom
+    );
+    // Center the camera on the body.
+    const bodyPos = bodyPositionAt(targetBody, simYears);
+    camera.state.centerX = bodyPos.xAu;
+    camera.state.centerY = bodyPos.yAu;
+  } else {
+    camera.state.zoom = Math.min(
+      Math.max(camera.state.zoom * factor, camera.minZoom),
+      camera.maxZoom
+    );
+    const after = camera.screenToWorld(e.offsetX, e.offsetY);
+    camera.state.centerX += before.x - after.x;
+    camera.state.centerY += before.y - after.y;
+  }
 }, { passive: false });
+
+/** Find the body under the cursor, if any. */
+function findBodyUnderCursor(
+  screenX: number,
+  screenY: number,
+  simYears: number
+): SolarBody | null {
+  const cursorWorld = camera.screenToWorld(screenX, screenY);
+  let best: { body: SolarBody; dist: number } | null = null;
+
+  for (const body of SOLAR_SYSTEM_BODIES) {
+    if (body.au === 0) continue; // skip the star for auto-zoom targeting
+    const pos = bodyPositionAt(body, simYears);
+    const dx = pos.xAu - cursorWorld.x;
+    const dy = pos.yAu - cursorWorld.y;
+    const dist = Math.hypot(dx, dy);
+    // Use the body's display radius (converted to AU at current zoom) as hit tolerance.
+    const rPx = radiusPxFromKm(body.radiusKm);
+    const s = camera.baseScale * camera.state.zoom;
+    const radiusAu = rPx / s; // approximate hit radius in AU
+    if (dist <= radiusAu * 2) {
+      // Prefer smaller bodies (more precise hit).
+      if (!best || dist < best.dist) {
+        best = { body, dist };
+      }
+    }
+  }
+  return best ? best.body : null;
+}
 
 // Render loop.
 let frames = 0;
