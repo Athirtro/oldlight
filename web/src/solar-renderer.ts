@@ -98,10 +98,10 @@ export class SolarRenderer {
         ctx.moveTo(this.camera.worldToScreen(0, 0).x, this.camera.worldToScreen(0, 0).y);
         ctx.lineTo(p.x, p.y);
         ctx.stroke();
-        // Light front.
+        // Light front: tiny dot, independent of zoom so it stays small.
         ctx.fillStyle = '#fffde5';
         ctx.beginPath();
-        ctx.arc(p.x, p.y, Math.max(2, 3 * this.camera.baseScale * this.camera.state.zoom), 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, 2, 0, Math.PI * 2);
         ctx.fill();
       } else {
         // Ray completed: restart it.
