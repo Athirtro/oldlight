@@ -8,10 +8,18 @@ Este repositorio está en fase de **prototipo de mapa (Fase 1 de la hoja de ruta
 
 - Mapa de sector galáctico con Sol en el origen y Alpha Centauri (AC-1) a **4.37 años luz**.
 - Sistema local de Sol con estrella y 2 planetas en órbitas en UA.
-- Campo estelar de fondo generado proceduralmente (determinista por semilla).
+- **Marco galáctico:** Centro Galáctico (Sagittarius A*) en el origen (0,0,0). El plano de referencia (ángulo 0) es la línea Centro Galáctico → Sol.
+- Galaxia visual de **12,000 puntos** generada con **brazos espirales logarítmicos geométricos** + disco exponencial suave + núcleo denso (sin zonas duras ni anillos artificiales). 12k estrellas en ~12k intentos (colocación directa, sin rejection sampling).
+- **Dos capas de brazos:**
+  1. Geometría base: estrellas en espirales logarítmicas (`pitch 14°`) con dispersión natural.
+  2. Onda de densidad visual: patrón logarítmico que rota rigidamente a `Ωp=0.8 rad/año` modulando brillo/tamaño en el render. Los brazos mantienen forma; las estrellas fluyen a través de ellos.
+- **Tiempo:** 1 segundo real = 1 segundo de simulación. El HUD muestra tiempo en años terrestres y Años Galácticos (1 Año Galáctico = órbita completa de Sol alrededor del Centro Galáctico).
+- Rotación aparente tipo "gravedad": `omega` se calcula una vez por cuerpo y se mantiene fija; no es N-body.
+- Sol y AC-1 orbitan rígidamente alrededor del Centro Galáctico con la misma `omega` y mantienen su separación de 4.37 ly. AC-1 se mantiene como el sistema más cercano a Sol (burbuja de exclusión de 50 ly + banda rígida local).
 - Cálculo de distancia y retraso de la luz Sol ↔ AC-1 mostrado en la UI.
 - Cámara con zoom continuo (rueda/pellizco), arrastre y *floating origin* (solo en render).
-- Simulación a 10 Hz en Web Worker + render a 60 FPS en hilo principal.
+- Simulación con paso fijo de 1/60 s en Web Worker (~60 Hz) + render a 60 FPS en hilo principal; las posiciones visuales se derivan de un único `simTimeYears`.
+- Control de tiempo con slider logarítmico: 0.1× (izquierda) → ⏸ pausa (centro) → 1× (tiempo real, ligeramente a la derecha) → 1,000,000× (derecha).
 - Controles de velocidad de simulación: 1x / 10x / 100x.
 
 Fuera de alcance por ahora: drones, economía, rutas, Python, IA enemiga, entrelazamiento.
@@ -71,9 +79,10 @@ npm run dev
 Luego abre la URL que imprime Vite (por defecto `http://localhost:5173`).
 
 Controles:
-- Rueda / pellizco: zoom
+- Rueda / pellizco: zoom continuo (sector ↔ sistema)
 - Arrastrar: mover cámara
-- Doble clic sobre un sistema: entrar a vista local (UA). Doble clic fuera: volver a vista de sector.
+- Doble clic: centrar la cámara
+- Slider de tiempo (arriba a la derecha): control logarítmico de velocidad de simulación (0.1× a 1,000,000×, centro = pausa)
 
 ## CI / Despliegue
 

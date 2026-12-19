@@ -1,4 +1,5 @@
 import { Camera } from './camera';
+import { CONFIG } from './config';
 import type { WorldSnapshot } from './core-bridge';
 
 export class Renderer {
@@ -29,7 +30,6 @@ export class Renderer {
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.restore();
 
-    // background
     ctx.fillStyle = '#0b0f14';
     ctx.fillRect(0, 0, w, h);
 
@@ -43,76 +43,102 @@ export class Renderer {
   private drawSector(world: WorldSnapshot, w: number, h: number): void {
     const { ctx, camera } = this;
 
-    // starfield (procedural, from core)
+    // Galaxy points: positions relative to Galactic Center (origin).
+    // Each star rotates by its fixed omega around (0,0).
+    // Layout: [x0, y0, size, alpha, omega] per star.
     const sf = world.starfield;
+    const t = world.simTimeYears;
+
+    // Density wave parameters.
+    const m = CONFIG.galaxyArms;
+    const patternAngle = world.patternAngle ?? 0;
+    const patternPitchRad = world.patternPitchRad ?? 0;
+    const patternWidthLy = world.patternWidthLy ?? 1;
+    const patternContrast = world.patternContrast ?? 0;
+    const tanPitch = Math.tan(patternPitchRad);
+    const rRef = 0;
+
     for (let i = 0; i < sf.length; i += 5) {
-      const x = sf[i];
-      const y = sf[i + 1];
-      const size = sf[i + 2];
-      const alpha = sf[i + 3];
+      const a = sf[i + 4] * t;
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      const x = sf[i] * c - sf[i + 1] * s;
+      const y = sf[i] * s + sf[i + 1] * c;
+
       const p = camera.worldToScreen(x, y);
       if (p.x < -5 || p.y < -5 || p.x > w + 5 || p.y > h + 5) continue;
+
+      let size = sf[i + 2];
+      let alpha = sf[i + 3];
+
+      // Density wave modulation: logarithmic spiral pattern rotating at patternSpeed.
+      const r = Math.hypot(x, y);
+      if (r > 0 && m > 0 && patternContrast > 0) {
+        const thetaStar = Math.atan2(y, x);
+        let minDelta = Math.PI;
+        for (let k = 0; k < m; k++) {
+          const armCenter = patternAngle + (2 * Math.PI * k) / m + (r - rRef) * tanPitch;
+          let delta = thetaStar - armCenter;
+          delta = ((delta + Math.PI) % (2 * Math.PI)) - Math.PI;
+          const absDelta = Math.abs(delta);
+          if (absDelta < minDelta) minDelta = absDelta;
+        }
+        const halfWidthAng = patternWidthLy / Math.max(0.1, r);
+        if (minDelta < halfWidthAng * 3) {
+          const falloff = Math.exp(-0.5 * (minDelta / halfWidthAng) ** 2);
+          const boost = patternContrast * falloff;
+          size = Math.min(3.5, size * (1 + boost * 0.8));
+          alpha = Math.min(0.98, alpha * (1 + boost * 0.6));
+        }
+      }
+
       ctx.fillStyle = `rgba(210,225,255,${alpha.toFixed(3)})`;
       ctx.fillRect(p.x, p.y, Math.max(1, size), Math.max(1, size));
     }
 
-    // grid (1 ly cells) - subtle, only when zoomed enough
-    const scale = camera.baseScale * camera.state.zoom;
-    if (scale > 25) {
-      const topLeft = camera.screenToWorld(0, 0);
-      const bottomRight = camera.screenToWorld(w, h);
-      const minX = Math.floor(topLeft.x) - 1;
-      const maxX = Math.ceil(bottomRight.x) + 1;
-      const minY = Math.floor(topLeft.y) - 1;
-      const maxY = Math.ceil(bottomRight.y) + 1;
-      ctx.strokeStyle = 'rgba(60, 90, 130, 0.15)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (let x = minX; x <= maxX; x++) {
-        const a = camera.worldToScreen(x, minY);
-        const b = camera.worldToScreen(x, maxY);
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-      }
-      for (let y = minY; y <= maxY; y++) {
-        const a = camera.worldToScreen(minX, y);
-        const b = camera.worldToScreen(maxX, y);
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-      }
-      ctx.stroke();
-    }
+    // Galactic Center marker (Sagittarius A* at origin).
+    const gc = camera.worldToScreen(0, 0);
+    ctx.fillStyle = '#ffd700';
+    ctx.beginPath();
+    ctx.arc(gc.x, gc.y, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 215, 0, 0.5)';
+    ctx.beginPath();
+    ctx.arc(gc.x, gc.y, 10, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#ffd700';
+    ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.fillText('Sgr A*', gc.x + 12, gc.y - 10);
 
-    // systems
+    // Known systems (Sol/AC-1 rotate rigidly around Galactic Center with same omega).
     for (const sys of world.systems) {
       const p = camera.worldToScreen(sys.xLy, sys.yLy);
-      // glow
       ctx.fillStyle = sys.id === 0 ? '#ffe7a3' : '#a9d8ff';
       ctx.beginPath();
-      ctx.arc(p.x, p.y, sys.id === 0 ? 5 : 4, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, sys.id === 0 ? 6 : 5, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.strokeStyle = 'rgba(140, 190, 255, 0.35)';
+      ctx.strokeStyle = 'rgba(140, 190, 255, 0.45)';
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 10, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, 12, 0, Math.PI * 2);
       ctx.stroke();
 
       ctx.fillStyle = '#d7e1ea';
       ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-      ctx.fillText(sys.name, p.x + 10, p.y - 10);
+      ctx.fillText(sys.name, p.x + 13, p.y - 10);
 
       ctx.fillStyle = '#8ea0b2';
       ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-      ctx.fillText(`(${sys.xLy.toFixed(2)}, ${sys.yLy.toFixed(2)}) ly`, p.x + 10, p.y + 4);
+      ctx.fillText(`(${sys.xLy.toFixed(1)}, ${sys.yLy.toFixed(1)}) ly`, p.x + 13, p.y + 4);
     }
 
-    // distance line Sol -> AC-1
+    // Distance line Sol -> AC-1
     const sol = world.systems.find((s) => s.id === 0);
     const ac1 = world.systems.find((s) => s.id === 1);
     if (sol && ac1) {
       const a = camera.worldToScreen(sol.xLy, sol.yLy);
       const b = camera.worldToScreen(ac1.xLy, ac1.yLy);
-      ctx.strokeStyle = 'rgba(143, 211, 255, 0.35)';
+      ctx.strokeStyle = 'rgba(143, 211, 255, 0.4)';
       ctx.setLineDash([6, 6]);
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
@@ -133,7 +159,6 @@ export class Renderer {
     const system = world.systems.find((s) => s.id === camera.state.systemId) ?? world.systems[0];
     const bodies = system.id === 1 ? world.ac1Bodies : world.solBodies;
 
-    // orbits
     for (const b of bodies) {
       if (b.orbitAu <= 0) continue;
       const center = camera.worldToScreen(0, 0); // floating origin at star
@@ -145,7 +170,6 @@ export class Renderer {
       ctx.stroke();
     }
 
-    // bodies
     for (const b of bodies) {
       const p = camera.worldToScreen(b.xAu, b.yAu);
       const color = b.kind === 'star' ? '#ffd98a' : b.kind === 'rocky' ? '#9fc6ff' : '#f6b26b';
@@ -164,7 +188,6 @@ export class Renderer {
       }
     }
 
-    // label
     ctx.fillStyle = '#8ea0b2';
     ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
     ctx.fillText(`Sistema local: ${system.name} (origen flotante en la estrella)`, 14, (camera as any).height - 36);

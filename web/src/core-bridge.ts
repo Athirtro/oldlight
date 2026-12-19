@@ -27,13 +27,21 @@ export interface BodyView {
 }
 
 export interface WorldSnapshot {
-  systems: SystemView[];
-  starfield: Float32Array; // [x,y,size,alpha,hint]*
+  systems: SystemView[]; // dynamic: Sol and AC-1 rotate around Galactic Center
+  starfield: Float32Array; // [x0,y0,size,alpha,omega]* (initial positions + fixed omega)
   solBodies: BodyView[];
   ac1Bodies: BodyView[];
   solAc1DistanceLy: number;
   lightDelaySolAc1Years: number;
-  simTimeYears: number;
+  simTimeYears: number;            // Earth years
+  simTimeGalacticYears: number;    // Galactic Years (Sol orbit period)
+  galacticYearLengthYears: number;
+  // Density wave (visual spiral pattern rotating at fixed pattern speed).
+  patternAngle: number;
+  patternSpeed: number;
+  patternPitchRad: number;
+  patternWidthLy: number;
+  patternContrast: number;
 }
 
 type SnapshotHandler = (snap: WorldSnapshot) => void;
@@ -41,16 +49,19 @@ type SnapshotHandler = (snap: WorldSnapshot) => void;
 export class CoreBridge {
   private worker: Worker;
   private onSnapshot: SnapshotHandler;
+  private starfield: Float32Array = new Float32Array(0);
 
   constructor(onSnapshot: SnapshotHandler) {
     this.onSnapshot = onSnapshot;
     this.worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
     this.worker.onmessage = (ev: MessageEvent) => {
       const msg = ev.data;
-      if (msg?.type === 'snapshot') {
-        // starfield arrives as a transferred ArrayBuffer for zero-copy.
-        const starfield = new Float32Array(msg.starfieldBuffer);
-        this.onSnapshot({ ...msg.snapshot, starfield } as WorldSnapshot);
+      if (msg?.type === 'init') {
+        // Static galaxy buffer transferred once (no per-tick copy).
+        this.starfield = new Float32Array(msg.starfieldBuffer);
+        this.onSnapshot({ ...msg.snapshot, starfield: this.starfield } as WorldSnapshot);
+      } else if (msg?.type === 'snapshot') {
+        this.onSnapshot({ ...msg.snapshot, starfield: this.starfield } as WorldSnapshot);
       }
     };
   }
@@ -58,13 +69,35 @@ export class CoreBridge {
   init(): void {
     this.worker.postMessage({
       type: 'init',
-      seed: CONFIG.seedNumber,
-      starfieldCount: CONFIG.starfieldCount,
-      starfieldRadiusLy: CONFIG.starfieldRadiusLy,
+      masterSeed: CONFIG.seed.toString(),
+      galaxySeed: CONFIG.galaxySeed.toString(),
+      starCount: CONFIG.starCount,
+      radiusLy: CONFIG.galaxyRadiusLy,
+      arms: CONFIG.galaxyArms,
+      pitchDeg: CONFIG.galaxyPitchDeg,
+      armFraction: CONFIG.galaxyArmFraction,
+      armDispersionLy: CONFIG.galaxyArmDispersionLy,
+      diskScaleLengthLy: CONFIG.galaxyDiskScaleLengthLy,
+      coreScaleLy: CONFIG.galaxyCoreScaleLy,
+      coreFraction: CONFIG.galaxyCoreFraction,
+      centerX: CONFIG.galaxyCenterX,
+      centerY: CONFIG.galaxyCenterY,
+      solGalacticRadiusLy: CONFIG.solGalacticRadiusLy,
+      solGalacticAngleRad: CONFIG.solGalacticAngleRad,
+      galacticYearLengthYears: CONFIG.galacticYearLengthYears,
+      baseOmega: CONFIG.galaxyBaseOmega,
+      omegaFalloffRadiusLy: CONFIG.omegaFalloffRadiusLy,
+      localRigidRadiusLy: CONFIG.localRigidRadiusLy,
+      solAc1DistanceLy: CONFIG.solAc1DistanceLy,
+      yearsPerSecondAt1x: CONFIG.yearsPerSecondAt1x,
+      patternSpeed: CONFIG.galaxyPatternSpeed,
+      patternPitchRad: (CONFIG.galaxyPitchDeg * Math.PI) / 180,
+      patternWidthLy: CONFIG.galaxyPatternWidthLy,
+      patternContrast: CONFIG.galaxyPatternContrast,
     });
   }
 
-  setSpeed(speed: 1 | 10 | 100): void {
+  setSpeed(speed: number): void {
     this.worker.postMessage({ type: 'setSpeed', speed });
   }
 

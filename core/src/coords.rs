@@ -11,6 +11,59 @@ impl LocalPos {
     }
 }
 
+/// Polar representation used internally for galaxy generation and rotation.
+/// The sector grid (Layer 2) remains Cartesian and canonical.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PolarPos {
+    pub radius: f64,
+    pub angle_rad: f64,
+}
+
+impl PolarPos {
+    pub const fn new(radius: f64, angle_rad: f64) -> Self {
+        Self { radius, angle_rad }
+    }
+
+    pub fn from_cartesian(x: f64, y: f64) -> Self {
+        Self { radius: x.hypot(y), angle_rad: y.atan2(x) }
+    }
+
+    pub fn to_cartesian(&self) -> (f64, f64) {
+        (self.radius * self.angle_rad.cos(), self.radius * self.angle_rad.sin())
+    }
+
+    /// Rotate around the origin by `delta` radians.
+    pub fn rotate(&mut self, delta: f64) {
+        self.angle_rad += delta;
+    }
+}
+
+/// Galactic position in light-years with origin at the Galactic Center (Sagittarius A*).
+/// This is the Layer 2 reference frame for galaxy-scale rotation. The angle 0 rad
+/// is defined by the line from the Galactic Center to Sol (the reference angular plane).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GalacticPos {
+    pub x_ly: f64,
+    pub y_ly: f64,
+    pub z_ly: f64,
+}
+
+impl GalacticPos {
+    pub const fn new(x_ly: f64, y_ly: f64, z_ly: f64) -> Self {
+        Self { x_ly, y_ly, z_ly }
+    }
+
+    /// Distance from the Galactic Center (origin).
+    pub fn radius_from_center(&self) -> f64 {
+        self.x_ly.hypot(self.y_ly).hypot(self.z_ly)
+    }
+
+    /// Polar angle in the galactic plane (radians, 0 = direction of Sol from Galactic Center).
+    pub fn angle_rad(&self) -> f64 {
+        self.y_ly.atan2(self.x_ly)
+    }
+}
+
 /// Layer 2: galactic sector cell (1 light-year per cell) + local offset in ly.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SectorCell {
@@ -130,6 +183,15 @@ mod tests {
         assert!((x - 4.37).abs() < 1e-9);
         assert!(y.abs() < 1e-9);
         assert!(z.abs() < 1e-9);
+    }
+
+    #[test]
+    fn polar_round_trip() {
+        let p = PolarPos::from_cartesian(3.0, 4.0);
+        assert!((p.radius - 5.0).abs() < 1e-9);
+        let (x, y) = p.to_cartesian();
+        assert!((x - 3.0).abs() < 1e-9);
+        assert!((y - 4.0).abs() < 1e-9);
     }
 
     #[test]
