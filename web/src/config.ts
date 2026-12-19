@@ -80,7 +80,7 @@ export const CONFIG = {
   // zoom ~1 while still showing inner planets clearly.
   auPixels: 60,
   localMinZoom: 0.05,
-  localMaxZoom: 10,
+  localMaxZoom: 100000,
 
   // Camera
   zoomWheelFactor: 1.12,

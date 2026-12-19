@@ -157,8 +157,8 @@ canvas.addEventListener('wheel', (e) => {
     // Zooming in on a body: fit it to 80% of the screen.
     const rPx = radiusPxFromKm(targetBody.radiusKm);
     const screenMin = Math.min(window.innerWidth, window.innerHeight);
-    const targetZoom =
-      (0.8 * screenMin) / (2 * rPx * camera.baseScale);
+    // rPx is already in px at zoom=1, so targetZoom = screenSize / bodySize.
+    const targetZoom = (0.8 * screenMin) / (2 * rPx);
     camera.state.zoom = Math.min(
       Math.max(targetZoom, camera.minZoom),
       camera.maxZoom
@@ -188,7 +188,6 @@ function findBodyUnderCursor(
   let best: { body: SolarBody; dist: number } | null = null;
 
   for (const body of SOLAR_SYSTEM_BODIES) {
-    if (body.au === 0) continue; // skip the star for auto-zoom targeting
     const pos = bodyPositionAt(body, simYears);
     const dx = pos.xAu - cursorWorld.x;
     const dy = pos.yAu - cursorWorld.y;
