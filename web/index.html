@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>oldlight — prototipo de mapa</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b0f14;
+        --panel: rgba(18, 24, 33, 0.88);
+        --text: #d7e1ea;
+        --muted: #8ea0b2;
+        --accent: #8fd3ff;
+        --line: #233142;
+      }
+      html, body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--text);
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      #app {
+        width: 100%;
+        height: 100%;
+        position: relative;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      #hud {
+        position: absolute;
+        top: 12px;
+        left: 12px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        padding: 10px 12px;
+        font-size: 12px;
+        line-height: 1.6;
+        min-width: 280px;
+        pointer-events: none;
+      }
+      #hud .title { color: var(--accent); font-weight: 700; margin-bottom: 4px; }
+      #hud .muted { color: var(--muted); }
+      #controls {
+        position: absolute;
+        top: 12px;
+        right: 12px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        padding: 10px 12px;
+        font-size: 12px;
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      button {
+        background: #16202b;
+        color: var(--text);
+        border: 1px solid #30465d;
+        padding: 4px 8px;
+        font: inherit;
+        cursor: pointer;
+      }
+      button.active { border-color: var(--accent); color: var(--accent); }
+      #help {
+        position: absolute;
+        bottom: 12px;
+        left: 12px;
+        color: var(--muted);
+        font-size: 11px;
+        background: rgba(0,0,0,0.25);
+        padding: 6px 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="map"></canvas>
+      <div id="hud">
+        <div class="title">OLDLIGHT / PROTOTIPO DE MAPA</div>
+        <div>Vista: <span id="view-label">Sector galáctico</span></div>
+        <div>Retardo de luz Sol ↔ AC-1: <span id="light-delay">—</span></div>
+        <div>Distancia Sol ↔ AC-1: <span id="distance">—</span></div>
+        <div>Zoom: <span id="zoom-label">—</span></div>
+        <div class="muted">FPS: <span id="fps">—</span> · Sim: <span id="sim-time">—</span></div>
+      </div>
+      <div id="controls">
+        <span class="muted">Velocidad</span>
+        <button data-speed="1" class="active">1x</button>
+        <button data-speed="10">10x</button>
+        <button data-speed="100">100x</button>
+      </div>
+      <div id="help">Rueda/pellizco: zoom · Arrastrar: mover cámara · Doble clic en sistema: enfocar</div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
