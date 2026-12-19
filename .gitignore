@@ -1,0 +1,18 @@
+# Rust
+/target
+/core/target
+**/*.rs.bk
+
+# wasm-pack
+/core/pkg
+/web/src/wasm
+/web/pkg
+
+# Node
+node_modules/
+/web/dist/
+/web/.vite/
+
+# OS/editor
+.DS_Store
+*.log
