@@ -126,17 +126,18 @@ export class SolarRenderer {
         ctx.stroke();
       }
 
-      // Body glow (real size, scaled).
+      // Body glow (real size, scaled by zoom so it grows when zooming in).
+      const rPx = radiusPxFromKm(body.radiusKm);
+      const scaledRadius = rPx * this.camera.state.zoom;
       ctx.fillStyle = body.colour;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, Math.max(1.5, radiusPxFromKm(body.radiusKm)), 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, Math.max(1.5, scaledRadius), 0, Math.PI * 2);
       ctx.fill();
 
-      // Label.
-      const rPx = radiusPxFromKm(body.radiusKm);
+      // Label offset uses the scaled radius so text stays outside the body.
       ctx.fillStyle = '#d7e1ea';
       ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-      ctx.fillText(body.name, p.x + rPx + 4, p.y + 4);
+      ctx.fillText(body.name, p.x + scaledRadius + 4, p.y + 4);
 
       // Distance / light-delay annotation.
       if (body.au > 0) {
@@ -145,7 +146,7 @@ export class SolarRenderer {
         ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
         ctx.fillText(
           `${body.au.toFixed(3)} UA · ${(delay * 365.25 * 24 * 60).toFixed(0)} min luz`,
-          p.x + rPx + 4,
+          p.x + scaledRadius + 4,
           p.y + 16,
         );
       }

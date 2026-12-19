@@ -192,10 +192,9 @@ function findBodyUnderCursor(
     const dx = pos.xAu - cursorWorld.x;
     const dy = pos.yAu - cursorWorld.y;
     const dist = Math.hypot(dx, dy);
-    // Use the body's display radius (converted to AU at current zoom) as hit tolerance.
+    // Hit radius in AU (constant, independent of zoom).
     const rPx = radiusPxFromKm(body.radiusKm);
-    const s = camera.baseScale * camera.state.zoom;
-    const radiusAu = rPx / s; // approximate hit radius in AU
+    const radiusAu = rPx / camera.baseScale;
     if (dist <= radiusAu * 2) {
       // Prefer smaller bodies (more precise hit).
       if (!best || dist < best.dist) {
