@@ -1,0 +1,20 @@
+[package]
+name = "oldlight-core"
+version = "0.1.0"
+edition = "2024"
+description = "Core simulation logic for oldlight (map prototype)"
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+wasm = ["dep:wasm-bindgen"]
+
+[dependencies]
+wasm-bindgen = { version = "0.2", optional = true }
+
+[profile.release]
+opt-level = "s"
+lto = true
