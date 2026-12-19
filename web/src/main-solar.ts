@@ -7,6 +7,7 @@ import { CONFIG } from './config';
 import { Camera } from './camera';
 import { SolarRenderer } from './solar-renderer';
 
+
 const canvas = document.getElementById('system') as HTMLCanvasElement;
 const systemTitleEl = document.getElementById('system-title')!;
 const viewLabel = document.getElementById('view-label')!;
@@ -26,6 +27,9 @@ camera.state.zoom = 1;
 camera.state.systemId = 0;
 
 const renderer = new SolarRenderer(canvas, camera);
+
+// Start the light ray from Sol to Neptuno at simulation start.
+renderer.startLightRay('Neptuno', 0);
 
 let simYears = 0;
 let speed: number = CONFIG.defaultSpeed;

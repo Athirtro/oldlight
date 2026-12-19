@@ -35,14 +35,16 @@ export interface SolarBody {
   name: string;
   /** Orbital semi-major axis in AU. 0 for the star itself. */
   au: number;
+  /** Orbital eccentricity (0 = circle, closer to 1 = more elongated). */
+  eccentricity: number;
   /** Orbital period in Earth years. */
   periodYears: number;
   /** Display radius in pixels at 1:1 zoom (artistic, not to scale). */
   radiusPx: number;
   /** Fill colour. */
   colour: string;
-  /** Initial angle in radians at t=0. */
-  angleRad: number;
+  /** Initial mean anomaly in radians at t=0. */
+  meanAnomalyRad: number;
   /** Parent body name (for moons, future use). */
   parent?: string;
 }
@@ -62,44 +64,130 @@ export function getSolarAnglesSeed(masterSeed: bigint): number {
   return Number(x & 0xffffffffn);
 }
 
-/** The Solar System's major bodies, with real orbital data (circularised).
- *  `angleRad` is set randomly from the master-derived seed so bodies start at
- *  different points along their orbits instead of all aligned at t=0.
+/** Light speed: 1 AU per 499.004 seconds (light-seconds per AU). */
+export const LIGHT_SECONDS_PER_AU = 499.004;
+
+/** Light travel time from Sol to a body at distance `au` (in Earth seconds). */
+export function lightDelaySeconds(au: number): number {
+  return au * LIGHT_SECONDS_PER_AU;
+}
+
+/** Light travel time from Sol to a body at distance `au` (in Earth years). */
+export function lightDelayYears(au: number): number {
+  const lyPerAu = 1.58125074e-5;
+  return au * lyPerAu;
+}
+
+/**
+ * Solve Kepler's equation: E - e*sin(E) = M for eccentric anomaly E.
+ * Newton-Raphson iteration, 4 steps is enough for e < 0.3.
+ */
+function solveKepler(M: number, e: number): number {
+  // Normalise M to [0, 2π).
+  let m = ((M % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+  // Initial guess.
+  let eA = m + e * Math.sin(m);
+  for (let i = 0; i < 4; i++) {
+    const f = eA - e * Math.sin(eA) - m;
+    const f1 = 1 - e * Math.cos(eA);
+    eA -= f / f1;
+  }
+  return eA;
+}
+
+/** Compute a body's position at a given simulation time (Earth years).
+ *  Uses Keplerian elliptical orbit with the Sun at one focus.
+ */
+export function bodyPositionAt(body: SolarBody, simYears: number): { xAu: number; yAu: number } {
+  if (body.au === 0) return { xAu: 0, yAu: 0 };
+
+  // Mean anomaly at time t.
+  const m = body.meanAnomalyRad + (2 * Math.PI * simYears) / body.periodYears;
+
+  // Eccentric anomaly.
+  const e = solveKepler(m, body.eccentricity);
+
+  // True anomaly.
+  const theta =
+    2 * Math.atan(Math.sqrt((1 + body.eccentricity) / (1 - body.eccentricity)) * Math.tan(e / 2));
+
+  // Orbital radius.
+  const r = (body.au * (1 - body.eccentricity ** 2)) / (1 + body.eccentricity * Math.cos(theta));
+
+  return {
+    xAu: r * Math.cos(theta),
+    yAu: r * Math.sin(theta),
+  };
+}
+
+/** The Solar System's major bodies, with real orbital data (elliptical).
+ *  `meanAnomalyRad` is set randomly from the master-derived seed so bodies
+ *  start at different points along their orbits instead of all aligned at t=0.
  *  Changing CONFIG.seed changes this layout.
  */
 export const SOLAR_SYSTEM_BODIES: SolarBody[] = (() => {
   const rng = makeRng(getSolarAnglesSeed(CONFIG.seed));
   const bodies: SolarBody[] = [
-    { name: 'Sol', au: 0.0, periodYears: 0, radiusPx: 14, colour: '#ffd700', angleRad: 0 },
-    { name: 'Mercurio', au: 0.387, periodYears: 0.241, radiusPx: 4, colour: '#a5a5a5', angleRad: 0 },
-    { name: 'Venus', au: 0.723, periodYears: 0.615, radiusPx: 6, colour: '#e3bb76', angleRad: 0 },
-    { name: 'Tierra', au: 1.0, periodYears: 1.0, radiusPx: 6, colour: '#2271b3', angleRad: 0 },
-    { name: 'Marte', au: 1.524, periodYears: 1.881, radiusPx: 5, colour: '#e27b58', angleRad: 0 },
-    { name: 'Júpiter', au: 5.203, periodYears: 11.862, radiusPx: 10, colour: '#d39c7e', angleRad: 0 },
-    { name: 'Saturno', au: 9.537, periodYears: 29.447, radiusPx: 8, colour: '#c5ab6e', angleRad: 0 },
-    { name: 'Urano', au: 19.191, periodYears: 84.017, radiusPx: 5, colour: '#bbe1e4', angleRad: 0 },
-    { name: 'Neptuno', au: 30.069, periodYears: 164.8, radiusPx: 5, colour: '#6081ff', angleRad: 0 },
+    // name, au, eccentricity, periodYears, radiusPx, colour
+    { name: 'Sol', au: 0.0, eccentricity: 0, periodYears: 0, radiusPx: 14, colour: '#ffd700', meanAnomalyRad: 0 },
+    { name: 'Mercurio', au: 0.387, eccentricity: 0.2056, periodYears: 0.2408, radiusPx: 4, colour: '#a5a5a5', meanAnomalyRad: 0 },
+    { name: 'Venus', au: 0.723, eccentricity: 0.0068, periodYears: 0.6152, radiusPx: 6, colour: '#e3bb76', meanAnomalyRad: 0 },
+    { name: 'Tierra', au: 1.0, eccentricity: 0.0167, periodYears: 1.0, radiusPx: 6, colour: '#2271b3', meanAnomalyRad: 0 },
+    { name: 'Marte', au: 1.524, eccentricity: 0.0934, periodYears: 1.881, radiusPx: 5, colour: '#e27b58', meanAnomalyRad: 0 },
+    { name: 'Júpiter', au: 5.203, eccentricity: 0.0489, periodYears: 11.862, radiusPx: 10, colour: '#d39c7e', meanAnomalyRad: 0 },
+    { name: 'Saturno', au: 9.537, eccentricity: 0.0565, periodYears: 29.447, radiusPx: 8, colour: '#c5ab6e', meanAnomalyRad: 0 },
+    { name: 'Urano', au: 19.191, eccentricity: 0.0457, periodYears: 84.017, radiusPx: 5, colour: '#bbe1e4', meanAnomalyRad: 0 },
+    { name: 'Neptuno', au: 30.069, eccentricity: 0.0113, periodYears: 164.8, radiusPx: 5, colour: '#6081ff', meanAnomalyRad: 0 },
   ];
-  // Sol stays at the centre; every planet gets a random initial angle.
+  // Sol stays at the centre; every planet gets a random initial mean anomaly.
   for (let i = 1; i < bodies.length; i++) {
-    bodies[i].angleRad = rng.nextF64() * Math.PI * 2;
+    bodies[i].meanAnomalyRad = rng.nextF64() * Math.PI * 2;
   }
   return bodies;
 })();
 
-/** Compute a body's position at a given simulation time (Earth years). */
-export function bodyPositionAt(body: SolarBody, simYears: number): { xAu: number; yAu: number } {
-  if (body.au === 0) return { xAu: 0, yAu: 0 };
-  const angle = body.angleRad + (2 * Math.PI * simYears) / body.periodYears;
-  return {
-    xAu: body.au * Math.cos(angle),
-    yAu: body.au * Math.sin(angle),
-  };
+/** Find a body by name. */
+export function findBody(name: string): SolarBody | undefined {
+  return SOLAR_SYSTEM_BODIES.find((b) => b.name === name);
 }
 
-/** Light travel time from Sol to a body at distance `au` (in Earth years). */
-export function lightDelayYears(au: number): number {
-  // 1 AU ≈ 499.004 light-seconds ≈ 1.58125e-5 light-years
-  const lyPerAu = 1.58125074e-5;
-  return au * lyPerAu;
+/**
+ * A light ray travelling from Sol to a target body at the speed of light.
+ * The ray position advances at 1 AU per LIGHT_SECONDS_PER_AU simulated seconds.
+ */
+export class LightRay {
+  private startTimeYears = 0;
+  private active = false;
+  private targetAu = 0;
+  private targetAngle = 0;
+
+  /** Start a ray from Sol to the given body at the given simulation time. */
+  start(target: SolarBody, simYears: number): void {
+    this.startTimeYears = simYears;
+    this.targetAu = target.au;
+    this.targetAngle = target.meanAnomalyRad; // direction at start (simplified)
+    this.active = true;
+  }
+
+  stop(): void {
+    this.active = false;
+  }
+
+  /** Current position of the light front in AU from Sol, or null if inactive. */
+  getPosition(simYears: number): { xAu: number; yAu: number } | null {
+    if (!this.active) return null;
+
+    const elapsedSeconds = (simYears - this.startTimeYears) * 365.25 * 24 * 3600;
+    const distanceAu = Math.min(elapsedSeconds / LIGHT_SECONDS_PER_AU, this.targetAu);
+
+    if (distanceAu >= this.targetAu) {
+      this.active = false;
+      return null;
+    }
+
+    return {
+      xAu: distanceAu * Math.cos(this.targetAngle),
+      yAu: distanceAu * Math.sin(this.targetAngle),
+    };
+  }
 }

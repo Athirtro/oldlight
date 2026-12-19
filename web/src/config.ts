@@ -76,10 +76,11 @@ export const CONFIG = {
   sectorMinZoom: 0.08,
   sectorMaxZoom: 160,
 
-  // Local system view (AU)
-  auPixels: 140,
-  localMinZoom: 0.15,
-  localMaxZoom: 30,
+  // Local system view (AU). Scaled so Neptune (~30 AU) fits on screen at
+  // zoom ~1 while still showing inner planets clearly.
+  auPixels: 60,
+  localMinZoom: 0.05,
+  localMaxZoom: 10,
 
   // Camera
   zoomWheelFactor: 1.12,
